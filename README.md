@@ -131,6 +131,10 @@ Users can donate their own benchmarking results of Ollama models on their hardwa
 
 [View public benchmark results on the default benchmark server](https://92.205.18.100:9443/).
 
+## LlamaArena
+
+[LlamaArena](https://github.com/keuperj/LlamaArena) is a self-hosted Llameros sub-project for comparing chat models. Give the models the same prompt and vote for your preferred answer before seeing which model wrote it.
+
 ## Documentation
 
 | Guide | Contents |
