@@ -135,6 +135,10 @@ Users can donate their own benchmarking results of Ollama models on their hardwa
 
 [LlamaArena](https://github.com/keuperj/LlamaArena) is a self-hosted Llameros sub-project for comparing chat models. Give the models the same prompt and vote for your preferred answer before seeing which model wrote it.
 
+## API Bench
+
+[API Bench](https://github.com/keuperj/LLM_API_Bench) is a local web tool for comparing how quickly streaming LLM APIs respond. Run the same workload against different endpoints to compare the wait for the first visible text and the number of output tokens per second.
+
 ## Documentation
 
 | Guide | Contents |
