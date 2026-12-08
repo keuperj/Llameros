@@ -32,10 +32,10 @@ class Settings:
     retention_days: int = 30
     ollama_port: int = 11435
     ollama_image: str = (
-        "ollama/ollama@sha256:dea72d1e22270fe095b68fdf756d2b489d615643c5a2eaebbc5f569181e322d8"
+        "ollama/ollama@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd"
     )
     ollama_rocm_image: str = (
-        "ollama/ollama@sha256:c57155dfdd87acadac039c2679482db7f761960dfe0419b3072e1cfd52cb5167"
+        "ollama/ollama@sha256:5e20dfeafab8bb7ff7990bfaf9abbcb8def9126be4f276f4fcbc48d03eb6fd18"
     )
     gpu: str = "cpu"
     allow_rootful_docker: bool = False

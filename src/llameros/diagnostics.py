@@ -1,6 +1,24 @@
 """Content-independent operational diagnostics safe for persistence and display."""
 
+import re
+
 import httpx
+
+
+def _ollama_version_requirement(text):
+    """Extract only numeric release versions, never free-form registry error text."""
+    version = r"v?([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})"
+    match = re.search(
+        rf"\bmodel requires ollama version {version} or newer \(current version is {version}\)",
+        text,
+    )
+    if match:
+        required, current = match.groups()
+        return (
+            f"This model requires Ollama {required} or newer; the runtime is {current}. "
+            "Stop Ollama, update the configured runtime image digest, restart Llameros, "
+            "then start Ollama and retry the download."
+        )
 
 
 class ModelPullError(RuntimeError):
@@ -39,7 +57,7 @@ class ModelPullError(RuntimeError):
             )
             reason = next((hint for marker, hint in reasons if marker in text), None)
             if reason is None:
-                reason = diagnostic(cause)
+                reason = _ollama_version_requirement(text) or diagnostic(cause)
         else:
             reason = "No more specific diagnostic is available."
         super().__init__(f"{step}: {reason}")

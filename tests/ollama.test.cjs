@@ -5,6 +5,36 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+test('release check announces updates and saves only a confirmed selection', async () => {
+  const nodes = new Map(), writes = [];
+  function get(id) {
+    if (!nodes.has(id)) nodes.set(id, {addEventListener(type, cb) { this[type] = cb; }});
+    return nodes.get(id);
+  }
+  const context = vm.createContext({$:get, document:{getElementById:get, addEventListener(type, cb) { cb(); }},
+    safe:fn => fn, window:{confirm:() => false}, api:async (url, body) => {
+      assert.equal(url, '/api/ollama/version');
+      if (body) writes.push(body);
+      return {configured:'1.0.0', running:null, latest:'1.1.0', update_available:true};
+    }});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/llameros/static/ollama.js'), 'utf8'), context);
+  await get('ollama-version-check').click();
+  assert.equal(get('ollama-update-banner').hidden, false);
+  assert.match(get('ollama-update-banner').textContent, /1\.1\.0/);
+  await get('ollama-version-update').click();
+  assert.equal(writes.length, 0);
+  context.window.confirm = () => true;
+  await get('ollama-version-update').click();
+  assert.equal(writes[0].version, '1.1.0');
+  assert.equal(writes[0].confirmed, true);
+  assert.equal(get('ollama-update-banner').hidden, true);
+  assert.match(get('ollama-version-status').textContent, /Start Ollama/);
+  context.api = async () => { throw Error('offline'); };
+  await get('ollama-version-check').click();
+  assert.match(get('ollama-version-status').textContent, /Could not check/);
+  assert.equal(get('ollama-version-update').disabled, true);
+});
+
 test('Ollama editor preserves drafts, confirms recreation and submits typed values', async () => {
   const nodes = new Map(), calls = [];
   const get = id => {

@@ -2,6 +2,20 @@
 
 [Overview](README.md) · [Installation & usage](install.md) · [Troubleshooting](trouble_shooting.md) · [Development](development.md)
 
+## Model download says it requires a newer Ollama version
+
+The download uses the managed **container**, not the host's Ollama CLI. On admin
+sign-in, the dashboard checks the latest stable Ollama release. You can repeat
+the check in **Configuration → Ollama version**. A check never restarts a runtime.
+If an update is available, stop all Ollama runtimes, choose **Update Ollama**,
+confirm the version, then click **Start Ollama** to download and apply the new
+images. Retry the model download. Keep the model storage location unchanged.
+
+The version selection is saved in `ollama-release.json` in the private state
+directory. It overrides the TOML image pins for both standard and ROCm images.
+To return to managing pins in TOML, stop the runtimes and Llameros, remove only
+that selection file, then restart Llameros and start Ollama.
+
 ## CPU shows “Unavailable” despite low utilization
 
 CPU utilization is telemetry, not a loading threshold. **Free** means the slot

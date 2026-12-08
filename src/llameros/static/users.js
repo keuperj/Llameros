@@ -15,6 +15,7 @@ function configureBoard(data, asUser = data.role !== 'admin') {
   if (typeof clearSessionView === 'function') clearSessionView();
   if (typeof TokenLimits !== 'undefined') TokenLimits.reset();
   dashboardIdentity = data; userBoard = asUser;
+  if (!asUser && data.role === 'admin' && typeof OllamaRelease !== 'undefined') void OllamaRelease.check();
   document.getElementById('certificate-download').hidden = data.certificate_download_enabled !== true;
   document.getElementById('api-key-days').value = 'never';
   const switcher = document.getElementById('board-switch');

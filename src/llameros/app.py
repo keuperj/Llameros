@@ -26,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from . import ollama_releases as releases
 from .auth import COOKIE, Sessions, account_available, verify_password
 from .benchmark import measure
 from .benchmark_exchange import (
@@ -211,6 +212,17 @@ def create_app(
     """
     cfg = settings or Settings()
     cfg.prepare()
+    release_path = cfg.state_dir / "ollama-release.json"
+    configured_version = None
+    if release_path.exists():
+        pins = releases.ReleasePins.model_validate_json(release_path.read_text())
+        cfg = replace(cfg, **pins.images())
+        configured_version = pins.version
+    elif (cfg.ollama_image, cfg.ollama_rocm_image) == (
+        Settings.ollama_image,
+        Settings.ollama_rocm_image,
+    ):
+        configured_version = "0.40.21"
     scheduler_path = cfg.state_dir / "scheduler.json"
     scheduler_policy = (
         SchedulerSettings.model_validate(
@@ -775,6 +787,74 @@ def create_app(
             jobs.scheduler.queue_users = body.queue_users
         store.event("scheduler:completed", detail="Scheduler configuration updated")
         return body.model_dump()
+
+    def stable_release():
+        try:
+            return releases.latest_version()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(
+                503, "Could not check the official Ollama release. Try again later."
+            ) from None
+
+    @app.get("/api/ollama/version", dependencies=protected)
+    def ollama_version():
+        latest = stable_release()
+        running = None
+        try:
+            docker.ensure_running()
+            value = docker.api("GET", "/api/version", timeout=3).get("version")
+            if isinstance(value, str) and re.fullmatch(releases.VERSION, value):
+                running = value
+        except (DockerError, httpx.HTTPError, OSError, ValueError):
+            pass  # A stopped or unreachable runtime can still be updated.
+        baseline = configured_version or running
+        return {
+            "configured": configured_version,
+            "running": running,
+            "latest": latest,
+            "update_available": releases.newer(latest, baseline) if baseline else None,
+        }
+
+    @app.post("/api/ollama/version", dependencies=protected)
+    def update_ollama_version(body: releases.ReleaseSelection):
+        nonlocal cfg, configured_version
+        if not body.confirmed:
+            raise HTTPException(400, "Confirm the Ollama image update")
+        if body.version != stable_release():
+            raise HTTPException(409, "The stable release changed. Check for updates again.")
+        try:
+            pins = releases.resolve_images(body.version)
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(
+                503, "Could not verify both official image digests. Nothing was changed."
+            ) from None
+        with jobs.lock:
+            if configured_version and not releases.newer(pins.version, configured_version):
+                raise HTTPException(
+                    409, "The configured runtime is already at this version or newer"
+                )
+            if jobs.scheduler.conflicts() or jobs.job.get("state") == "running":
+                raise HTTPException(409, "Wait for inference and lifecycle operations to finish")
+            if runtimes:
+                for identity in list(runtimes.records):
+                    client = runtimes.client(identity)
+                    client.check_daemon()
+                    data = client.inspect()
+                    if data and data["State"]["Running"]:
+                        raise HTTPException(409, "Stop all Ollama runtimes before updating")
+            elif docker.status()["running"]:
+                raise HTTPException(409, "Stop all Ollama runtimes before updating")
+            updated = replace(cfg, **pins.images())
+            write_json(release_path, pins.model_dump())
+            cfg, configured_version = updated, pins.version
+            if runtimes:
+                runtimes.settings = cfg
+            if hasattr(docker, "settings"):
+                docker.settings = replace(docker.settings, **pins.images())
+        store.event(
+            "ollama-update:completed", detail=f"Selected Ollama {pins.version} for next start"
+        )
+        return {"version": pins.version}
 
     @app.get("/api/ollama", dependencies=protected)
     def ollama_info():

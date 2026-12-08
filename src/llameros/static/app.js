@@ -18,6 +18,7 @@ let dockerRestartSubmitting = false;
 function clearSessionView() {
   if (typeof SchedulerConfig !== 'undefined') SchedulerConfig.reset();
   if (typeof OllamaConfig !== 'undefined') OllamaConfig.reset();
+  if (typeof OllamaRelease !== 'undefined') OllamaRelease.reset();
   if (typeof BenchmarkSharing !== 'undefined') BenchmarkSharing.reset();
   if (typeof UserActivity !== 'undefined') UserActivity.reset();
   if (typeof ActivityLog !== 'undefined') ActivityLog.reset();

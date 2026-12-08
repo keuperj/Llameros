@@ -32,6 +32,37 @@ def test_manifest_failure_in_job_and_activity_log(client, monkeypatch):
     assert event["detail"] == error
 
 
+def test_streamed_ollama_version_requirement_reaches_log(client, monkeypatch):
+    from test_core import FakeDocker
+
+    from llameros.docker import Docker
+
+    def handle(request):
+        assert request.url.path == "/api/pull"
+        return httpx.Response(
+            200,
+            content=(
+                b'{"status":"pulling manifest"}\n'
+                b'{"error":"model requires ollama version v0.40.21 or newer '
+                b'(current version is v0.40.10) private-token"}\n'
+            ),
+        )
+
+    monkeypatch.setattr(FakeDocker, "pull", Docker.pull)
+    monkeypatch.setattr(FakeDocker, "ensure_running", lambda self: None)
+    monkeypatch.setattr(FakeDocker, "socket_path", lambda self: "/unused", raising=False)
+    monkeypatch.setattr(httpx, "HTTPTransport", lambda **kwargs: httpx.MockTransport(handle))
+    sign_in(client)
+    assert client.post("/api/models/pull", json={"model": "qwen4:latest"}).status_code == 202
+    error = wait_job(client)["error"]
+    assert "requires Ollama 0.40.21 or newer; the runtime is 0.40.10" in error
+    assert "private-token" not in error
+    event = next(
+        e for e in client.get("/api/history").json()["events"] if e["kind"] == "pull:failed"
+    )
+    assert event["detail"] == error
+
+
 def test_failed_job_waits_for_terminal_event_commit(tmp_path, monkeypatch):
     """Hold the failure log write to deterministically expose premature status publication."""
     store = Store(tmp_path / "history.sqlite3")
