@@ -1,5 +1,49 @@
 """Content-independent operational diagnostics safe for persistence and display."""
 
+import httpx
+
+
+class ModelPullError(RuntimeError):
+    """Mark the local step that failed; never retain upstream text in the message."""
+
+    def __init__(self, step, cause):
+        from .docker import DockerError
+
+        if isinstance(cause, httpx.HTTPStatusError):
+            code = cause.response.status_code
+            hint = {
+                404: "Check that the model name and tag are available for download.",
+                403: "Check access to the requested model.",
+                429: "Too many requests. Wait before retrying.",
+            }.get(code, "Check service availability before retrying.")
+            reason = f"HTTP {code}. {hint}"
+        elif isinstance(cause, httpx.TimeoutException):
+            reason = "The request timed out. Check connectivity and retry."
+        elif isinstance(cause, httpx.TransportError):
+            reason = "Connection failed. Check service availability and connectivity."
+        elif isinstance(cause, (DockerError, ValueError)):
+            text = str(cause).lower()
+            reasons = (
+                ("not running", "Start the Ollama runtime and retry."),
+                ("no space left", "Free disk space on the model storage volume and retry."),
+                ("file does not exist", "Check that the requested model tag exists."),
+                ("downloadable weights", "This manifest has no supported downloadable weights."),
+                (
+                    "insufficient currently available memory",
+                    "Free memory or select a smaller variant.",
+                ),
+                (
+                    "without a success response",
+                    "Ollama ended the download without confirming success.",
+                ),
+            )
+            reason = next((hint for marker, hint in reasons if marker in text), None)
+            if reason is None:
+                reason = diagnostic(cause)
+        else:
+            reason = "No more specific diagnostic is available."
+        super().__init__(f"{step}: {reason}")
+
 
 class RuntimeStartupSummary(RuntimeError):
     """Carry only diagnostics already sanitized by diagnostic()."""
@@ -24,6 +68,8 @@ class GPUPlacementError(ValueError):
 
 def diagnostic(exc: Exception) -> str:
     """Never include upstream text, URLs, paths, prompts, or credentials."""
+    if isinstance(exc, ModelPullError):
+        return str(exc)
     if isinstance(exc, RuntimeStartupSummary):
         return " ".join(exc.diagnostics)
     if isinstance(exc, GPUPlacementError):

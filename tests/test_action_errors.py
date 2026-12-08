@@ -2,6 +2,7 @@
 
 import threading
 
+import httpx
 import pytest
 from fastapi import HTTPException
 from test_core import client as client  # noqa: F401
@@ -10,6 +11,25 @@ from test_core import sign_in, wait_job
 from llameros.app import Jobs
 from llameros.docker import DockerError
 from llameros.storage import Store
+
+
+def test_manifest_failure_in_job_and_activity_log(client, monkeypatch):
+    from test_core import FakeCatalog
+
+    def missing(self, name):
+        request = httpx.Request("GET", "https://example.invalid/private-token")
+        httpx.Response(404, request=request).raise_for_status()
+
+    monkeypatch.setattr(FakeCatalog, "size", missing)
+    sign_in(client)
+    assert client.post("/api/models/pull", json={"model": "qwen4:latest"}).status_code == 202
+    error = wait_job(client)["error"]
+    assert "Checking model manifest: HTTP 404" in error
+    assert "private-token" not in error
+    event = next(
+        e for e in client.get("/api/history").json()["events"] if e["kind"] == "pull:failed"
+    )
+    assert event["detail"] == error
 
 
 def test_failed_job_waits_for_terminal_event_commit(tmp_path, monkeypatch):

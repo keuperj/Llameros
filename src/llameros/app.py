@@ -44,7 +44,7 @@ from .benchmark_exchange import (
 from .body_limits import BodyLimits
 from .catalog import Catalog, validate_model
 from .config import Settings, current_user
-from .diagnostics import diagnostic
+from .diagnostics import ModelPullError, diagnostic
 from .docker import DockerError
 from .gateway import PREFIX, install_gateway
 from .hardware import assess_fit, snapshot
@@ -1149,9 +1149,18 @@ def create_app(
                 progress({"status": "Deleting model from storage"})
                 return docker.api("DELETE", "/api/delete", {"model": name})
             if action == "pull":
-                progress({"status": "Checking model registry and available memory"})
-                check_fit(catalog.size(name))
-                docker.pull(name, progress)
+                step = "Checking model manifest"
+                try:
+                    progress({"status": step})
+                    size = catalog.size(name)
+                    step = "Checking available memory"
+                    progress({"status": step})
+                    check_fit(size)
+                    step = "Downloading model with Ollama"
+                    progress({"status": step})
+                    docker.pull(name, progress)
+                except Exception as exc:
+                    raise ModelPullError(step, exc) from exc
                 return {"message": "Model downloaded"}
             if runtimes and action == "unload":
                 return runtimes.unload(name, body.target, progress)

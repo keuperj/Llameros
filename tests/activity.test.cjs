@@ -8,7 +8,9 @@ const vm = require('node:vm');
 test('activity renders safe tables, filters failures and keeps acknowledgement warning', () => {
   class Node {
     constructor(text = '') { this.textContent = text; this.children = []; this.scrollTop = 35; this.scrollLeft = 12; }
-    append(node) { this.children.push(node); }
+    dataset = {};
+    append(...nodes) { this.children.push(...nodes); }
+    querySelectorAll() { return this.children.flatMap(n => [...(n.tag === 'details' && n.open ? [n] : []), ...n.querySelectorAll()]); }
     replaceChildren() { this.children = []; }
     closest() { return this; }
     setAttribute(key, value) { this[key] = value; }
@@ -34,6 +36,15 @@ test('activity renders safe tables, filters failures and keeps acknowledgement w
   vm.runInContext("ActivityLog.adminErrors = true; ActivityLog.events([{kind:'load:completed'}, {kind:'load:failed'}])", context);
   assert.equal(get('events').children.length, 1);
   assert.equal(get('events').children[0].className, 'activity-error');
+  const renderFailure = () => vm.runInContext("ActivityLog.events([{id:1,kind:'pull:failed',detail:'Checking model manifest: HTTP 404'}])", context);
+  const disclosure = () => get('events').children[0].children[3].children[0];
+  renderFailure();
+  assert.equal(disclosure().open, false);
+  assert.equal(disclosure().children[0].tag, 'summary');
+  assert.match(disclosure().children[1].textContent, /HTTP 404/);
+  disclosure().open = true;
+  renderFailure();
+  assert.equal(disclosure().open, true);
   vm.runInContext('ActivityLog.reset()', context);
   assert.equal(get('activity-warning').hidden, true);
   assert.equal(get('activity-users').children.length, 0);

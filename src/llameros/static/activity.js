@@ -8,12 +8,24 @@ const ActivityLog = {
     for (const id of ['activity-users', 'activity-summary']) document.getElementById(id)?.replaceChildren();
     const warning = document.getElementById('activity-warning'); if (warning) warning.hidden = true;
   },
-  table(body, rows, columns) {
+  table(body, rows, columns, disclosure = false) {
     const scroll = body.closest('.activity-scroll'), top = scroll.scrollTop, left = scroll.scrollLeft;
+    const expanded = new Set(disclosure ? Array.from(body.querySelectorAll('details[open]'), node => node.dataset.eventId) : []);
     body.replaceChildren();
     for (const row of rows) {
       const tr = element('tr', '', this.failed(row) ? 'activity-error' : '');
-      for (const column of columns) tr.append(element('td', String(column(row) ?? '—')));
+      for (const [index, column] of columns.entries()) {
+        const text = String(column(row) ?? '—');
+        const cell = element('td', '');
+        if (disclosure && index === columns.length - 1 && this.failed(row) && row.detail) {
+          const details = element('details', '');
+          details.dataset.eventId = String(row.id ?? row.timestamp);
+          details.open = expanded.has(details.dataset.eventId);
+          details.append(element('summary', 'Error details'), element('p', text));
+          cell.append(details);
+        } else cell.textContent = text;
+        tr.append(cell);
+      }
       body.append(tr);
     }
     scroll.scrollTop = top; scroll.scrollLeft = left;
@@ -42,7 +54,7 @@ const ActivityLog = {
     const days = { '24h': 1, week: 7, month: 30, all: 0 }[frame];
     if (days) rows = rows.filter(row => row.timestamp >= Date.now() / 1000 - days * 86400);
     this.table(document.getElementById('events'), rows.filter(row => !this.adminErrors || this.failed(row)),
-      [r => new Date(r.timestamp * 1000).toLocaleString(), r => r.kind, r => r.model || '—', r => r.detail || '—']);
+      [r => new Date(r.timestamp * 1000).toLocaleString(), r => r.kind, r => r.model || '—', r => r.detail || '—'], true);
     document.getElementById('activity-admin-filter').textContent = this.adminErrors ? 'Show all activities' : 'Show only errors';
     document.getElementById('activity-admin-filter').setAttribute('aria-pressed', String(this.adminErrors));
   },
